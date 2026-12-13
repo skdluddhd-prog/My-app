@@ -1,1 +1,126 @@
-<h1>Loading...</h1>
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Modular Platform</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #1e293b; border-bottom: 1px solid #334155; position: sticky; top: 0; z-index: 20; }
+    .btn { background: #3b82f6; color: #fff; border: none; padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px; background: #1e293b; border-bottom: 1px solid #334155; }
+    .tab { white-space: nowrap; background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .tab.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    main { padding: 16px; max-width: 900px; margin: auto; }
+    .err-box { background: #450a0a; border: 1px solid #dc2626; border-radius: 12px; padding: 16px; color: #fecaca; }
+    .loading { color: #94a3b8; text-align: center; padding: 30px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong style="font-size:16px;">My Modular Hub</strong>
+    <button id="syncBtn" class="btn">↻ আপডেট</button>
+  </header>
+  <nav id="tabs" class="tabs"></nav>
+  <main id="stage"><div class="loading">লোড হচ্ছে...</div></main>
+
+  <script type="module">
+    const OWNER = 'skdluddhd-prog';
+    const REPO = 'My-app';
+    const BRANCH = 'main';
+
+    const tabsEl = document.getElementById('tabs');
+    const stageEl = document.getElementById('stage');
+    const syncBtn = document.getElementById('syncBtn');
+
+    let registry = [];
+    let activeId = null;
+    let cleanupFn = null;
+
+    function createStorage(modId) {
+      const prefix = `mod_${modId}_`;
+      return {
+        get: (k) => { try { return JSON.parse(localStorage.getItem(prefix + k)); } catch { return null; } },
+        set: (k, v) => localStorage.setItem(prefix + k, JSON.stringify(v)),
+        remove: (k) => localStorage.removeItem(prefix + k)
+      };
+    }
+
+    async function fetchFresh(path) {
+      const url = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${path}?t=${Date.now()}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${path} পাওয়া যায়নি (${res.status})`);
+      return await res.text();
+    }
+
+    async function loadApp() {
+      try {
+        stageEl.innerHTML = '<div class="loading">ফিচার তালিকা আনা হচ্ছে...</div>';
+        const jsonText = await fetchFresh('modules/registry.json');
+        registry = JSON.parse(jsonText);
+        if (!registry.length) {
+          stageEl.innerHTML = '<div class="loading">registry.json-এ এখনো কোনো ফিচার নেই।</div>';
+          return;
+        }
+        if (!activeId || !registry.some(m => m.id === activeId)) {
+          activeId = registry[0].id;
+        }
+        renderTabs();
+        await openModule(activeId);
+      } catch (err) {
+        stageEl.innerHTML = `<div class="err-box"><b>ম্যাপ লোড হয়নি:</b> ${err.message}<br><br><button class="btn" onclick="location.reload()">আবার চেষ্টা করুন</button></div>`;
+      }
+    }
+
+    function renderTabs() {
+      tabsEl.innerHTML = registry.map(m =>
+        `<button class="tab ${m.id === activeId ? 'active' : ''}" data-id="${m.id}">${m.name}</button>`
+      ).join('');
+      tabsEl.querySelectorAll('.tab').forEach(btn => {
+        btn.onclick = () => {
+          activeId = btn.dataset.id;
+          renderTabs();
+          openModule(activeId);
+        };
+      });
+    }
+
+    async function openModule(id) {
+      const item = registry.find(m => m.id === id);
+      if (!item) return;
+      if (cleanupFn) { try { cleanupFn(); } catch {} cleanupFn = null; }
+      stageEl.innerHTML = `<div class="loading">${item.name} চালু হচ্ছে...</div>`;
+
+      try {
+        const code = await fetchFresh(item.file);
+        const blob = new Blob([code], { type: 'text/javascript' });
+        const blobUrl = URL.createObjectURL(blob);
+        const mod = await import(blobUrl);
+        URL.revokeObjectURL(blobUrl);
+
+        if (typeof mod.mount !== 'function') {
+          throw new Error('ফাইলটিতে export function mount(container, ctx) নেই।');
+        }
+        stageEl.innerHTML = '';
+        const res = mod.mount(stageEl, {
+          storage: createStorage(item.id),
+          registry
+        });
+        if (typeof res === 'function') cleanupFn = res;
+      } catch (err) {
+        stageEl.innerHTML = `
+          <div class="err-box">
+            <strong>"${item.name}" ফিচারে কোড এরর হয়েছে:</strong><br>${err.message}<br><br>
+            <button class="btn" id="retryBtn">আবার চেষ্টা করুন</button>
+          </div>`;
+        const rb = document.getElementById('retryBtn');
+        if (rb) rb.onclick = () => openModule(id);
+      }
+    }
+
+    syncBtn.onclick = loadApp;
+    loadApp();
+  </script>
+</body>
+</html>
