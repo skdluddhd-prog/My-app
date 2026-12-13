@@ -1,0 +1,7 @@
+[
+  {
+    "id": "home",
+    "name": "হোম ড্যাশবোর্ড",
+    "file": "modules/home.js"
+  }
+]
