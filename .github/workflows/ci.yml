@@ -8,7 +8,7 @@ on:
       - "rebuild/**"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
@@ -28,13 +28,6 @@ jobs:
           node-version: 22
       - name: Install dependencies and generate lockfile
         run: npm install --no-audit --no-fund
-      - name: Preserve generated lockfile for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-npm-lock
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 3
       - name: Type-check
         run: npm run typecheck
       - name: Lint
@@ -43,3 +36,15 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Bootstrap the committed lockfile once
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rebuild/v2'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "The lockfile is already committed."
+            exit 0
+          fi
+          git commit -m "Add reproducible npm dependency lockfile"
+          git push origin HEAD:rebuild/v2
