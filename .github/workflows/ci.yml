@@ -26,8 +26,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Install dependencies and generate lockfile
         run: npm install --no-audit --no-fund
+      - name: Preserve generated lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-npm-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 3
       - name: Type-check
         run: npm run typecheck
       - name: Lint
