@@ -107,8 +107,8 @@ try {
 
   if (!externallyProvidedBaseUrl) {
     previewServer = spawn(
-      "npm",
-      ["run", "preview", "--", "--host", "127.0.0.1", "--port", "4173", "--strictPort"],
+      process.execPath,
+      [resolve("node_modules/vite/bin/vite.js"), "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort"],
       { stdio: ["ignore", "pipe", "pipe"] }
     );
     previewServer.stdout.setEncoding("utf8");
@@ -128,11 +128,20 @@ try {
 } finally {
   if (browser) await browser.close().catch(() => {});
   if (previewServer && previewServer.exitCode === null) {
+    const waitForExit = () => new Promise(resolvePromise => {
+      if (previewServer.exitCode !== null) {
+        resolvePromise();
+      } else {
+        previewServer.once("exit", resolvePromise);
+      }
+    });
+    const gracefulExit = waitForExit();
     previewServer.kill("SIGTERM");
-    await Promise.race([
-      new Promise(resolvePromise => previewServer.once("exit", resolvePromise)),
-      delay(5_000)
-    ]);
-    if (previewServer.exitCode === null) previewServer.kill("SIGKILL");
+    await Promise.race([gracefulExit, delay(3_000)]);
+    if (previewServer.exitCode === null) {
+      const forcedExit = waitForExit();
+      previewServer.kill("SIGKILL");
+      await Promise.race([forcedExit, delay(2_000)]);
+    }
   }
 }
