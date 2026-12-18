@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - "rebuild/**"
 
 permissions:
   contents: read
@@ -59,7 +58,7 @@ jobs:
 
       - name: Upload visual review screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: my-app-visual-review
           path: artifacts/visual/
@@ -90,6 +89,7 @@ jobs:
               echo "Add the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, then re-run this workflow."
               echo "Do not merge this pull request until the Preview and visual checks are successful."
             } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
       - name: Check out source
@@ -149,7 +149,7 @@ jobs:
 
       - name: Upload Cloudflare Preview screenshots and logs
         if: always() && steps.credentials.outputs.available == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: my-app-cloudflare-preview-review
           path: |
