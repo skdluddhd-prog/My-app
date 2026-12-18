@@ -80,7 +80,7 @@ async function checkViewport({ name, width, height, baseUrl }) {
     await dialog.waitFor({ state: "visible" });
     await dialog.getByLabel("Project name").fill("My Visual Test Website");
     await dialog.getByLabel("Project type").selectOption("website");
-    await dialog.getByRole("button", { name: "Create Project" }).click();
+    await dialog.getByRole("button", { name: "Create Project", exact: true }).click();
 
     await page.getByRole("heading", { name: "Projects", exact: true }).waitFor({ state: "visible" });
     await page.getByText("My Visual Test Website", { exact: true }).waitFor({ state: "visible" });
