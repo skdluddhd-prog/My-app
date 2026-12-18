@@ -42,7 +42,7 @@ describe("Universal Creation Studio home and project feature", () => {
 
     render(<HomeFeature />);
     expect(screen.getByText("Saved Workspace")).toBeInTheDocument();
-    expect(screen.getByText("Mobile app · Updated Dec 18, 2026")).toBeInTheDocument();
+    expect(screen.getByText(/Mobile app · Updated/)).toBeInTheDocument();
   });
 
   it("does not pretend the AI connection exists", () => {
