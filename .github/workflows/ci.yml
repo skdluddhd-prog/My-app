@@ -54,7 +54,8 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run browser checks and capture desktop/mobile screenshots
-        run: node scripts/visual-check.mjs
+        timeout-minutes: 5
+        run: timeout --signal=TERM --kill-after=10s 4m node scripts/visual-check.mjs
 
       - name: Upload visual review screenshots
         if: always()
