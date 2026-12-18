@@ -1,6 +1,6 @@
 # My-app — modular application foundation
 
-This repository contains the initial React application foundation and its first Cloudflare Workers Static Assets deployment pipeline. It is not yet the finished product; final feature and backend requirements still need to be confirmed.
+This repository contains the initial React application foundation and a tested deployment workflow. It is not yet the finished product; the final feature and backend requirements still need to be confirmed.
 
 ## Current stack
 
@@ -8,9 +8,10 @@ This repository contains the initial React application foundation and its first 
 - Vite production build
 - Feature-level React Error Boundaries
 - Vitest + Testing Library
-- ESLint and GitHub Actions quality checks
-- Cloudflare Workers Static Assets with Wrangler
-- A committed `package-lock.json` for reproducible npm installs
+- GitHub Actions quality checks and production deployment
+- Playwright browser checks with desktop/mobile screenshot artifacts
+- Cloudflare Workers Static Assets
+- A committed `package-lock.json` for reproducible app installs
 
 ## Local development
 
@@ -23,8 +24,6 @@ npm run dev
 
 ## Quality checks
 
-Run all local checks before proposing a change:
-
 ```sh
 npm run typecheck
 npm run lint
@@ -33,23 +32,38 @@ npm run build
 npx --yes wrangler@4.136.3 deploy --dry-run
 ```
 
-## Deployment flow
+To run the browser screenshot checks locally, first build the app and install the pinned Playwright package and Chromium:
 
-The `.github/workflows/ci.yml` workflow runs type checking, linting, tests, a production build, and a Wrangler configuration dry run.
+```sh
+npm run build
+npm install --no-save --package-lock=false playwright@1.66.1
+npx playwright install chromium
+node scripts/visual-check.mjs
+```
 
-- Pull requests run validation but do not deploy to production.
-- Pushes to `rebuild/**` run validation but do not deploy to production.
-- A push to `main` runs the same validation and then deploys the built `dist/` directory to Cloudflare Workers Static Assets.
-- The Worker name configured for this project is `my-app-skdluddhd-prog`. After the first successful deployment, Cloudflare will provide the exact `workers.dev` URL for the account. The final URL is not confirmed until deployment succeeds.
+The script checks that the real built page loads, the main heading and Overview button are visible, the Overview button responds, mobile layout has no horizontal overflow, and no page-level JavaScript exception occurs. It captures desktop and mobile screenshots in `artifacts/visual/`.
 
-### One-time account setup required before merging this change
+## Deployment design
 
-1. Sign in to Cloudflare and ensure the account has a `workers.dev` subdomain enabled.
-2. Create a Cloudflare API token with the minimum permissions needed to deploy this Worker. Do not use a global API key.
-3. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
-4. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` using the values from Cloudflare.
-5. Keep both values private. Never commit them to source code, put them in a public issue, or send them in chat.
-6. Review the pull request and confirm its checks pass. Merge it only after both repository secrets are configured; otherwise the first production deployment will fail at the deployment step.
+The intended flow is:
+
+1. GitHub Actions checks types, lint, unit tests, production build, and Wrangler configuration.
+2. Playwright opens the built app in a real Chromium browser, checks the page, and captures desktop/mobile screenshots as workflow artifacts.
+3. On pull requests, a Cloudflare Worker Preview is created when repository deployment secrets are configured; Playwright tests that actual Preview and uploads its screenshots.
+4. Production deploy runs only after checks pass and only for a push to `main`.
+
+The existing Cloudflare Worker shown in the dashboard is named `my-app` and uses the URL `https://my-app.skdluddhd.workers.dev`. Keep the Wrangler name aligned with `my-app`.
+
+### Important migration safety gate
+
+The Cloudflare dashboard currently shows a Git-connected Workers Builds setup. Do not merge this change while both Cloudflare Workers Builds and the GitHub Actions deployment job are allowed to deploy to production. After the GitHub Actions preview/screenshot checks pass and both repository secrets have been configured, disconnect the Cloudflare Workers Builds automation in the Worker settings before merging. Disconnecting the build automation is not the same as deleting the Worker; verify that the existing deployment remains listed before proceeding.
+
+The GitHub Actions deployment requires these repository secrets:
+
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
+
+Never write these values into this repository, a commit, an issue, a screenshot, or chat. Use a narrowly scoped deployment token where supported.
 
 ## Modular feature rules
 
@@ -60,19 +74,18 @@ The `.github/workflows/ci.yml` workflow runs type checking, linting, tests, a pr
 5. Add regression tests for existing features whenever shared code changes.
 6. Feature isolation reduces the impact of some rendering errors; it does not prevent every bug or asynchronous failure.
 7. Do not add a backend, database, authentication, AI provider, or new package until a confirmed requirement needs it.
-8. Each accepted change will create a new production build artifact. This does not mean developers have to rewrite the previous feature source code. The production site is deployed only after validation succeeds.
+8. Every accepted change creates a new production build artifact, but the existing feature source code does not need to be rewritten. Tests, previews, and screenshots help catch regressions before production.
 
 ## Known gaps
 
 - [MISSING] Confirmed final product feature requirements.
 - [MISSING] Decision on whether a backend, authentication, database, or private API is required.
-- [MISSING] Cloudflare account setup, deployment secrets, and first successful production deployment.
-- [MISSING] The actual published `workers.dev` URL; it must be copied from the first successful Cloudflare deployment rather than guessed.
+- [MISSING] GitHub repository secrets, first successful GitHub Actions Preview, and external production deployment.
+- [MISSING] The final deployment migration from Cloudflare Workers Builds to GitHub Actions has not been completed.
 
 ## Safe rollout
 
-- This infrastructure change is isolated on `rebuild/cloudflare-static-deployment` for review.
+- This migration is on `rebuild/cloudflare-static-deployment` for review.
 - Keep the existing `Live` branch and backup branches untouched.
-- Production deployment is limited to pushes to `main`.
-- Do not merge until the pull-request checks pass and the required Cloudflare repository secrets have been configured.
-- Do not claim the website is live until the deployment reports success and the published URL has been opened and checked.
+- Do not merge until browser screenshot checks and Cloudflare Preview checks have passed, secrets are configured, and the existing Cloudflare build automation has been disconnected to avoid competing production deploys.
+- Do not claim that the new pipeline is live until the workflow reports a successful deployment and the published URL has been opened and checked.
