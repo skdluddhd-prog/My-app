@@ -64,6 +64,13 @@ async function checkViewport({ name, width, height, baseUrl }) {
     await heading.waitFor({ state: "visible", timeout: 15_000 });
     console.log("[" + name + "] Overview interaction passed");
 
+    const featureHeading = page.getByRole("heading", { name: "Small, clear boundaries.", exact: true });
+    await featureHeading.waitFor({ state: "visible", timeout: 15_000 });
+    await page.locator(".loading").waitFor({ state: "detached", timeout: 15_000 }).catch(error => {
+      throw new Error(name + ": feature module stayed in its loading state: " + error.message);
+    });
+    console.log("[" + name + "] Overview feature content is visible");
+
     const layout = await page.evaluate(() => ({
       viewportWidth: window.innerWidth,
       documentWidth: document.documentElement.scrollWidth,
