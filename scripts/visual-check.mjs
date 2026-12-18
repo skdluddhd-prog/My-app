@@ -8,33 +8,39 @@ import { chromium } from "playwright";
 const outputDirectory = resolve("artifacts/visual");
 await mkdir(outputDirectory, { recursive: true });
 
-const externallyProvidedBaseUrl = process.env.BASE_URL?.trim();
+const suppliedBaseUrl = process.env.BASE_URL?.trim();
 const localBaseUrl = "http://127.0.0.1:4173";
 let previewServer;
 let serverOutput = "";
 let browser;
 
-async function waitForLocalPreview(url, timeoutMs = 60_000) {
+async function waitForLocalPreview(url, timeoutMs = 30_000) {
   const startedAt = Date.now();
-  let lastError = "The Vite preview server has not responded yet.";
+  let lastError = "The local preview server has not responded yet.";
 
   while (Date.now() - startedAt < timeoutMs) {
     if (previewServer && previewServer.exitCode !== null) {
-      throw new Error(`Vite preview server exited early. Output:\n${serverOutput}`);
+      throw new Error("Vite preview server exited early. Output:\n" + serverOutput);
     }
 
     try {
       const response = await fetch(url, { redirect: "manual" });
       if (response.ok || (response.status >= 300 && response.status < 400)) return;
-      lastError = `Vite preview returned HTTP ${response.status}.`;
+      lastError = "Vite preview returned HTTP " + response.status + ".";
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
 
-    await delay(1_000);
+    await delay(500);
   }
 
-  throw new Error(`Timed out waiting for Vite preview: ${lastError}\n${serverOutput}`);
+  throw new Error("Timed out waiting for Vite preview: " + lastError + "\n" + serverOutput);
+}
+
+async function screenshot(page, name) {
+  const path = resolve(outputDirectory, name + ".png");
+  await page.screenshot({ path, fullPage: true, animations: "disabled", timeout: 15_000 });
+  console.log("Screenshot saved: " + path);
 }
 
 async function checkViewport({ name, width, height, baseUrl }) {
@@ -43,65 +49,69 @@ async function checkViewport({ name, width, height, baseUrl }) {
     deviceScaleFactor: 1,
     reducedMotion: "reduce"
   });
+  page.setDefaultTimeout(10_000);
+  page.setDefaultNavigationTimeout(20_000);
   const pageErrors = [];
-  page.setDefaultTimeout(15_000);
-  page.setDefaultNavigationTimeout(30_000);
   page.on("pageerror", error => pageErrors.push(error.message));
 
   try {
     console.log("[" + name + "] Opening " + baseUrl);
-    const response = await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    assert.ok(response, `${name}: navigation returned no HTTP response.`);
-    assert.ok(response.status() < 400, `${name}: page returned HTTP ${response.status()}.`);
+    const response = await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 20_000 });
+    assert.ok(response, name + ": navigation returned no HTTP response.");
+    assert.ok(response.status() < 400, name + ": HTTP " + response.status());
 
-    const heading = page.getByRole("heading", { name: "A better place to build." });
-    await heading.waitFor({ state: "visible", timeout: 15_000 });
-    console.log("[" + name + "] Main heading is visible");
+    await page.getByRole("heading", { name: "Hello, Creator." }).waitFor({ state: "visible" });
+    await page.getByText("No projects yet", { exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("button", { name: /New Project/ }).waitFor({ state: "visible" });
+    console.log("[" + name + "] Home content is visible");
 
-    const overviewButton = page.getByRole("button", { name: /Overview/ });
-    await overviewButton.waitFor({ state: "visible", timeout: 15_000 });
-    await overviewButton.click({ timeout: 15_000 });
-    await heading.waitFor({ state: "visible", timeout: 15_000 });
-    console.log("[" + name + "] Overview interaction passed");
-
-    const featureHeading = page.getByRole("heading", { name: "Small, clear boundaries.", exact: true });
-    await featureHeading.waitFor({ state: "visible", timeout: 15_000 });
-    await page.locator(".loading").waitFor({ state: "detached", timeout: 15_000 }).catch(error => {
-      throw new Error(name + ": feature module stayed in its loading state: " + error.message);
-    });
-    console.log("[" + name + "] Overview feature content is visible");
-
-    const layout = await page.evaluate(() => ({
+    const homeLayout = await page.evaluate(() => ({
       viewportWidth: window.innerWidth,
-      documentWidth: document.documentElement.scrollWidth,
-      title: document.title
+      documentWidth: document.documentElement.scrollWidth
     }));
-
     assert.ok(
-      layout.documentWidth <= layout.viewportWidth + 1,
-      `${name}: horizontal overflow detected (${layout.documentWidth}px content in a ${layout.viewportWidth}px viewport).`
+      homeLayout.documentWidth <= homeLayout.viewportWidth + 1,
+      name + ": Home has horizontal overflow (" + homeLayout.documentWidth + "px in " + homeLayout.viewportWidth + "px viewport)."
     );
-    assert.equal(pageErrors.length, 0, `${name}: browser runtime errors: ${pageErrors.join("; ")}`);
+    await screenshot(page, "my-app-" + name + "-home");
 
-    const screenshotPath = resolve(outputDirectory, `my-app-${name}.png`);
-    console.log("[" + name + "] Capturing screenshot");
-    await page.screenshot({
-      path: screenshotPath,
-      fullPage: true,
-      animations: "disabled",
-      timeout: 20_000
-    });
-    console.log("[" + name + "] Screenshot saved");
+    await page.getByRole("button", { name: /New Project/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Create a project" });
+    await dialog.waitFor({ state: "visible" });
+    await dialog.getByLabel("Project name").fill("My Visual Test Website");
+    await dialog.getByLabel("Project type").selectOption("website");
+    await dialog.getByRole("button", { name: "Create Project" }).click();
 
+    await page.getByRole("heading", { name: "Projects", exact: true }).waitFor({ state: "visible" });
+    await page.getByText("My Visual Test Website", { exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("status").getByText(/saved in this browser/).waitFor({ state: "visible" });
+    console.log("[" + name + "] Creating a project and listing it passed");
+
+    const projectsLayout = await page.evaluate(() => ({
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth
+    }));
+    assert.ok(
+      projectsLayout.documentWidth <= projectsLayout.viewportWidth + 1,
+      name + ": Projects has horizontal overflow (" + projectsLayout.documentWidth + "px in " + projectsLayout.viewportWidth + "px viewport)."
+    );
+    await screenshot(page, "my-app-" + name + "-projects");
+
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 20_000 });
+    await page.getByRole("heading", { name: "Hello, Creator." }).waitFor({ state: "visible" });
+    await page.getByRole("button", { name: /Open Project/ }).click();
+    await page.getByRole("heading", { name: "Projects", exact: true }).waitFor({ state: "visible" });
+    await page.getByText("My Visual Test Website", { exact: true }).waitFor({ state: "visible" });
+    console.log("[" + name + "] Project persisted after reload");
+
+    assert.equal(pageErrors.length, 0, name + ": browser errors: " + pageErrors.join("; "));
     console.log(JSON.stringify({
       viewport: name,
-      url: baseUrl,
       status: response.status(),
-      title: layout.title,
-      viewportWidth: layout.viewportWidth,
-      documentWidth: layout.documentWidth,
+      viewportWidth: width,
       pageErrors,
-      screenshot: screenshotPath
+      projectCreation: "passed",
+      persistenceAfterReload: "passed"
     }, null, 2));
   } finally {
     await page.close();
@@ -109,10 +119,10 @@ async function checkViewport({ name, width, height, baseUrl }) {
 }
 
 try {
-  const baseUrl = externallyProvidedBaseUrl || localBaseUrl;
+  const baseUrl = suppliedBaseUrl || localBaseUrl;
   console.log("Visual-check target: " + baseUrl);
 
-  if (!externallyProvidedBaseUrl) {
+  if (!suppliedBaseUrl) {
     previewServer = spawn(
       process.execPath,
       [resolve("node_modules/vite/bin/vite.js"), "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort"],
@@ -128,7 +138,7 @@ try {
   browser = await chromium.launch({ headless: true });
   await checkViewport({ name: "desktop", width: 1440, height: 1000, baseUrl });
   await checkViewport({ name: "mobile", width: 390, height: 844, baseUrl });
-  console.log("Browser checks passed. Desktop and mobile screenshots were captured.");
+  console.log("Home, project creation, persistence, and desktop/mobile screenshot checks passed.");
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
@@ -136,11 +146,8 @@ try {
   if (browser) await browser.close().catch(() => {});
   if (previewServer && previewServer.exitCode === null) {
     const waitForExit = () => new Promise(resolvePromise => {
-      if (previewServer.exitCode !== null) {
-        resolvePromise();
-      } else {
-        previewServer.once("exit", resolvePromise);
-      }
+      if (previewServer.exitCode !== null) resolvePromise();
+      else previewServer.once("exit", resolvePromise);
     });
     const gracefulExit = waitForExit();
     previewServer.kill("SIGTERM");
