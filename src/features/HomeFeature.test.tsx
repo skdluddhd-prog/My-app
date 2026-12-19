@@ -168,7 +168,7 @@ describe("Universal Creation Studio home and project feature", () => {
   });
 
   it("shows a clear notice when browser storage cannot be written", async () => {
-    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Storage quota exceeded", "QuotaExceededError");
     });
 
