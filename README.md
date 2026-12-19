@@ -41,7 +41,7 @@ npx playwright install chromium
 node scripts/visual-check.mjs
 ```
 
-The script checks that the real built page loads, the main heading and Overview button are visible, the Overview button responds, mobile layout has no horizontal overflow, and no page-level JavaScript exception occurs. It captures desktop and mobile screenshots in `artifacts/visual/`.
+The script opens the built app in Chromium and checks the Home screen, empty state, Game Creator's default project type, project-form validation, name trimming, project-type persistence, visibility after reload, deletion confirmation, horizontal overflow, and page-level JavaScript exceptions. It captures eight desktop/mobile screenshots in `artifacts/visual/`: Home, the Create Project dialog, its empty-name validation state, and Projects after creation. The screenshots must still be inspected by a person; artifact generation is not pixel-level visual-regression comparison.
 
 ## Deployment design
 
@@ -82,6 +82,8 @@ Never write these values into this repository, a commit, an issue, a screenshot,
 - [MISSING] Decision on whether a backend, authentication, database, or private API is required.
 - [MISSING] GitHub repository secrets, first successful GitHub Actions Preview, and external production deployment.
 - [MISSING] The final deployment migration from Cloudflare Workers Builds to GitHub Actions has not been completed.
+- [MISSING] Confirm that GitHub branch protection requires the successful Cloudflare Preview check before merging; the available audit could not verify classic branch-protection settings.
+- [MISSING] Decide whether the legacy Quick Note module visible in commit history is still a required product feature. The old `Live` branch's HTML requests `modules/registry.json` from `main`, but that path is absent from `main`. Do not alter the `Live` or backup branches until this is decided.
 
 ## Safe rollout
 
