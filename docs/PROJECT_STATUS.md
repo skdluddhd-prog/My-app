@@ -12,7 +12,7 @@ This document records what is known from the repository, source code, test artif
 - Default branch: `main`
 - Review PR: [#2 — Add safe Cloudflare deployment and visual browser checks](https://github.com/skdluddhd-prog/My-app/pull/2)
 - Feature branch: `rebuild/cloudflare-static-deployment`
-- Last known PR head before the 2026-12-19 hardening edits: `8922711635bf26848a7089c3f2bb5bc448b08137`
+- Source commit verified by the latest successful quality/browser job: `f67c7074c08efbf4af427ba6bac5663e374b4e98`. A later documentation-only update does not change the product source, but should still be included in a fresh final pre-merge run.
 - PR #2 was open and unmerged at the time of review. Never infer that it is merged without checking GitHub again.
 - Existing Worker URL supplied by the owner: https://my-app.skdluddhd.workers.dev
 - The current live URL could not be fetched from the review environment because DNS resolution failed there. This is not proof that the Worker is down; live production behavior remains unverified.
@@ -53,7 +53,11 @@ The repository API returned 404 for `modules/registry.json` on `main`. Therefore
 - The workflow is being extended to produce eight desktop/mobile screenshots: Home, Create Project dialog, empty-name validation state, and Projects after creation.
 - [MISSING] Approved screenshot baseline and pixel-level visual-regression comparison.
 - [MISSING] Successful browser verification against an actual Cloudflare Preview URL.
-- Tests created by the 2026-12-19 code changes must be confirmed by the resulting fresh GitHub Actions run before they can be called passing.
+- Run [#41](https://github.com/skdluddhd-prog/My-app/actions/runs/50447699799) verified the hardening code at commit `f67c7074c08efbf4af427ba6bac5663e374b4e98`: type-check, lint, all unit tests, production build, Wrangler dry-run, browser interaction checks, and screenshot upload passed.
+- The same run's Cloudflare Preview job failed before deployment because the repository credentials check did not find both required secrets. Production deployment was skipped, so the overall workflow remains failed.
+- The refreshed [visual artifact](https://github.com/skdluddhd-prog/My-app/actions/runs/50447699799/artifacts/17293152852) contains eight screenshots, all opened and inspected on 2026-12-19. Pixel-level screenshot comparison is still missing.
+- The updated Wrangler JSON URL parser has not yet been exercised against a real Preview because the Preview job stopped at the credentials check.
+- Any subsequent product-code change still needs a fresh successful quality/browser run before it can be called verified.
 
 ## Deployment and release gates
 
