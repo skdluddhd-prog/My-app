@@ -132,7 +132,15 @@ export default function HomeFeature() {
           <span>{kindLabels[project.kind]} · Updated {formatDate(project.updatedAt)}</span>
         </div>
         <span className={"ucs-kind-pill ucs-kind-pill-" + project.kind}>{kindLabels[project.kind]}</span>
-        <button className="ucs-icon-button" type="button" aria-label={"Delete " + project.name} onClick={() => deleteProject(project)} title="Delete project">⋯</button>
+        <button className="ucs-icon-button" type="button" aria-label={"Delete " + project.name} onClick={() => deleteProject(project)} title="Delete project">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 7h16" />
+            <path d="M10 11v6" />
+            <path d="M14 11v6" />
+            <path d="M5 7l1 13h12l1-13" />
+            <path d="M9 7V4h6v3" />
+          </svg>
+        </button>
       </article>
     );
   }
