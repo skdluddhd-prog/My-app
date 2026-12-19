@@ -127,10 +127,11 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          npx --yes wrangler@4.136.3 preview --name "pr-${PR_NUMBER}" 2>&1 | tee cloudflare-preview.log
-          PREVIEW_URL="$(grep -Eo 'https://[[:alnum:].-]+\.workers\.dev' cloudflare-preview.log | tail -n 1)"
-          if [[ -z "$PREVIEW_URL" ]]; then
-            echo "Could not find a workers.dev Preview URL in the Wrangler output."
+          npx --yes wrangler@4.136.3 preview --name "pr-${PR_NUMBER}" --json > cloudflare-preview.json 2> cloudflare-preview.log
+          cat cloudflare-preview.json
+          PREVIEW_URL="$(jq -er '.preview.urls[0]' cloudflare-preview.json)"
+          if [[ ! "$PREVIEW_URL" =~ ^https://[[:alnum:].-]+\.workers\.dev$ ]]; then
+            echo "Wrangler returned a missing or unexpected workers.dev Preview URL: $PREVIEW_URL"
             cat cloudflare-preview.log
             exit 1
           fi
@@ -155,6 +156,7 @@ jobs:
           path: |
             artifacts/visual/
             cloudflare-preview.log
+            cloudflare-preview.json
           if-no-files-found: warn
           retention-days: 14
 
