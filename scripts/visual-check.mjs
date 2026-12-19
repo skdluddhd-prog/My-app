@@ -37,9 +37,9 @@ async function waitForLocalPreview(url, timeoutMs = 30_000) {
   throw new Error("Timed out waiting for Vite preview: " + lastError + "\n" + serverOutput);
 }
 
-async function screenshot(page, name) {
+async function screenshot(page, name, fullPage = true) {
   const path = resolve(outputDirectory, name + ".png");
-  await page.screenshot({ path, fullPage: true, animations: "disabled", timeout: 15_000 });
+  await page.screenshot({ path, fullPage, animations: "disabled", timeout: 15_000 });
   console.log("Screenshot saved: " + path);
 }
 
@@ -75,11 +75,33 @@ async function checkViewport({ name, width, height, baseUrl }) {
     );
     await screenshot(page, "my-app-" + name + "-home");
 
+    await page.getByRole("button", { name: /Game Creator/ }).click();
+    const gameDialog = page.getByRole("dialog", { name: "Create a project" });
+    await gameDialog.waitFor({ state: "visible" });
+    assert.equal(
+      await gameDialog.getByLabel("Project type").inputValue(),
+      "game",
+      name + ": Game Creator did not preselect the Game project type."
+    );
+    await gameDialog.getByRole("button", { name: "Cancel" }).click();
+    assert.deepEqual(
+      await page.evaluate(() => JSON.parse(window.localStorage.getItem("universal-creation-studio.projects.v1") ?? "[]")),
+      [],
+      name + ": cancelling the Game Creator dialog unexpectedly saved a project."
+    );
+
     await page.getByRole("button", { name: /New Project/ }).click();
     const dialog = page.getByRole("dialog", { name: "Create a project" });
     await dialog.waitFor({ state: "visible" });
-    await dialog.getByLabel("Project name").fill("My Visual Test Website");
+    await screenshot(page, "my-app-" + name + "-create-project", false);
+
+    await dialog.getByRole("button", { name: "Create Project", exact: true }).click();
+    await dialog.getByRole("alert").waitFor({ state: "visible" });
+    await screenshot(page, "my-app-" + name + "-create-project-validation", false);
+
+    await dialog.getByLabel("Project name").fill("  My Visual Test Website  ");
     await dialog.getByLabel("Project type").selectOption("website");
+    assert.equal(await dialog.getByRole("alert").count(), 0, name + ": the form error did not clear after editing.");
     await dialog.getByRole("button", { name: "Create Project", exact: true }).click();
 
     await page.getByRole("heading", { name: "Projects", exact: true }).waitFor({ state: "visible" });
@@ -104,14 +126,37 @@ async function checkViewport({ name, width, height, baseUrl }) {
     await page.getByText("My Visual Test Website", { exact: true }).waitFor({ state: "visible" });
     console.log("[" + name + "] Project persisted after reload");
 
+    const persistedProjects = await page.evaluate(
+      () => JSON.parse(window.localStorage.getItem("universal-creation-studio.projects.v1") ?? "[]")
+    );
+    assert.equal(persistedProjects.length, 1, name + ": expected exactly one persisted project.");
+    assert.equal(persistedProjects[0].name, "My Visual Test Website", name + ": project name was not trimmed.");
+    assert.equal(persistedProjects[0].kind, "website", name + ": project type was not persisted correctly.");
+
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Delete My Visual Test Website" }).click();
+    await page.getByText("My Visual Test Website", { exact: true }).waitFor({ state: "detached" });
+    await page.getByText("No projects yet", { exact: true }).waitFor({ state: "visible" });
+    await page.waitForFunction(() => {
+      try {
+        return JSON.parse(window.localStorage.getItem("universal-creation-studio.projects.v1") ?? "[]").length === 0;
+      } catch {
+        return false;
+      }
+    });
+    console.log("[" + name + "] Delete confirmation and persisted deletion passed");
+
     assert.equal(pageErrors.length, 0, name + ": browser errors: " + pageErrors.join("; "));
     console.log(JSON.stringify({
       viewport: name,
       status: response.status(),
       viewportWidth: width,
       pageErrors,
+      gameCreatorTypeSelection: "passed",
+      emptyNameValidation: "passed",
       projectCreation: "passed",
-      persistenceAfterReload: "passed"
+      persistenceAfterReload: "passed",
+      deletionConfirmation: "passed"
     }, null, 2));
   } finally {
     await page.close();
